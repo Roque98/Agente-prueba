@@ -1,0 +1,2964 @@
+================================================================================
+CODE EXPORT - 2025-08-23 16:11:20
+LangChain SQL Assistant Project
+================================================================================
+
+PROJECT STRUCTURE:
+----------------------------------------
+langchain-assistant/
+  code_export.txt
+  export_code.py
+  postman_collection.json
+  postman_environment.json
+  README.md
+  requirements.txt
+  test_chat.py
+  test_health.py
+  app/
+    main.py
+    __init__.py
+    api/
+      endpoints.py
+      __init__.py
+    chains/
+      qa_chain.py
+      sql_chain.py
+      __init__.py
+    core/
+      config.py
+      database.py
+      redis_client.py
+      sql_context_storage.py
+      __init__.py
+    models/
+      schemas.py
+      __init__.py
+    services/
+      chat_service.py
+      context_manager.py
+      sql_agent.py
+      __init__.py
+    utils/
+      prompts.py
+      validators.py
+      __init__.py
+
+================================================================================
+FILE CONTENTS:
+================================================================================
+
+////////////////////////////////////////////////////////////////////////////////
+// FILE: README.md
+////////////////////////////////////////////////////////////////////////////////
+# LangChain SQL Assistant
+
+A production-ready chat assistant built with FastAPI and LangChain that can intelligently query SQL Server databases and maintain conversation context using Redis.
+
+## Features
+
+- 🤖 **Intelligent Chat Assistant** - Uses OpenAI GPT-4 for natural language understanding
+- 🗄️ **SQL Server Integration** - Safely queries SQL Server databases using LangChain SQL agents
+- 💾 **Conversation Memory** - Maintains chat history and context using Redis
+- 🔒 **Security First** - Input validation, SQL injection prevention, and query sanitization
+- 🚀 **FastAPI Backend** - High-performance async API with automatic documentation
+- 📊 **Health Monitoring** - Built-in health checks for database and Redis connections
+- 🔄 **Context-Aware** - Remembers previous conversations and provides relevant responses
+
+## Architecture
+
+```
+langchain-assistant/
+├── app/
+│   ├── api/                    # FastAPI endpoints
+│   ├── core/                   # Configuration, database, Redis
+│   ├── services/               # Business logic
+│   ├── models/                 # Pydantic schemas
+│   ├── chains/                 # LangChain components
+│   └── utils/                  # Utilities and validators
+├── requirements.txt
+├── .env.example
+└── README.md
+```
+
+## Prerequisites
+
+- Python 3.10+
+- SQL Server (Express/Developer/Standard)
+- Redis Server
+- OpenAI API Key
+
+## Installation
+
+### 1. Clone and Setup Environment
+
+```bash
+git clone <repository-url>
+cd langchain-assistant
+
+# Create virtual environment
+python -m venv venv
+
+# Activate virtual environment
+# Windows:
+venv\Scripts\activate
+# Linux/Mac:
+source venv/bin/activate
+
+# Install dependencies
+pip install -r requirements.txt
+```
+
+### 2. Install and Configure Redis
+
+#### Windows (WSL2 Recommended)
+```bash
+# Using WSL2
+sudo apt update
+sudo apt install redis-server
+redis-server
+
+# Or download Redis for Windows from:
+# https://github.com/tporadowski/redis/releases
+```
+
+#### Linux/Mac
+```bash
+# Ubuntu/Debian
+sudo apt install redis-server
+
+# macOS
+brew install redis
+brew services start redis
+```
+
+### 3. Configure SQL Server
+
+Ensure you have SQL Server running with:
+- Mixed mode authentication enabled
+- A database created for testing
+- Proper ODBC driver installed
+
+#### Install ODBC Driver (if needed)
+```bash
+# Windows: Download from Microsoft
+# Linux:
+curl https://packages.microsoft.com/keys/microsoft.asc | sudo apt-key add -
+curl https://packages.microsoft.com/config/ubuntu/20.04/prod.list > /etc/apt/sources.list.d/mssql-release.list
+sudo apt update
+sudo ACCEPT_EULA=Y apt install msodbcsql17
+```
+
+### 4. Environment Configuration
+
+```bash
+# Copy environment template
+cp .env.example .env
+
+# Edit .env with your configuration
+nano .env
+```
+
+Required environment variables:
+```env
+OPENAI_API_KEY=sk-your-openai-api-key
+SQL_SERVER_HOST=localhost
+SQL_SERVER_PORT=1433
+SQL_SERVER_DATABASE=YourDatabase
+SQL_SERVER_USERNAME=sa
+SQL_SERVER_PASSWORD=YourPassword123!
+SQL_SERVER_DRIVER=ODBC Driver 17 for SQL Server
+REDIS_HOST=localhost
+REDIS_PORT=6379
+REDIS_DB=0
+LOG_LEVEL=INFO
+MAX_CONTEXT_MESSAGES=10
+```
+
+### 5. Run the Application
+
+```bash
+# Development mode
+python -m app.main
+
+# Or using uvicorn directly
+uvicorn app.main:app --host 0.0.0.0 --port 8000 --reload
+```
+
+The API will be available at:
+- **API**: http://localhost:8000
+- **Documentation**: http://localhost:8000/docs
+- **Health Check**: http://localhost:8000/api/health
+
+## API Usage
+
+### Chat Endpoint
+
+```bash
+curl -X POST "http://localhost:8000/api/chat" \
+  -H "Content-Type: application/json" \
+  -d '{
+    "chat_id": "user123",
+    "message": "How many customers do we have?"
+  }'
+```
+
+Response:
+```json
+{
+  "response": "Based on the database query, you have 1,247 customers in total.",
+  "query_executed": "SELECT COUNT(*) as total_customers FROM Customers",
+  "success": true,
+  "error": null,
+  "timestamp": "2024-01-15T10:30:00"
+}
+```
+
+### Chat History
+
+```bash
+# Get chat history
+curl "http://localhost:8000/api/chat/user123/history"
+
+# Clear chat history
+curl -X DELETE "http://localhost:8000/api/chat/user123/history"
+```
+
+### Health Check
+
+```bash
+curl "http://localhost:8000/api/health"
+```
+
+## Example Use Cases
+
+### 1. Database Queries
+```json
+{
+  "chat_id": "user123",
+  "message": "Show me the top 5 customers by total orders"
+}
+```
+
+### 2. Contextual Follow-ups
+```json
+{
+  "chat_id": "user123", 
+  "message": "What about their total revenue?"
+}
+```
+
+### 3. General Questions
+```json
+{
+  "chat_id": "user123",
+  "message": "What is SQL Server?"
+}
+```
+
+## Security Features
+
+- **SQL Injection Prevention**: Validates and sanitizes all queries
+- **Read-Only Operations**: Only SELECT queries are allowed
+- **Input Validation**: Comprehensive validation using Pydantic
+- **Query Filtering**: Blocks dangerous SQL keywords and patterns
+- **Error Handling**: Secure error messages without exposing internals
+
+## Configuration
+
+### Logging
+Set `LOG_LEVEL` in `.env`:
+- `DEBUG`: Detailed logging including SQL queries
+- `INFO`: Standard operational logging
+- `WARNING`: Only warnings and errors
+- `ERROR`: Only errors
+
+### Context Management
+- `MAX_CONTEXT_MESSAGES`: Number of previous messages to maintain (default: 10)
+- Chat history TTL: 24 hours in Redis
+
+### Database Connection
+- Connection pooling with 5 connections
+- 30-second timeout
+- Auto-reconnection on failure
+
+## Development
+
+### Project Structure
+```
+app/
+├── api/endpoints.py           # FastAPI routes
+├── core/
+│   ├── config.py             # Settings and configuration
+│   ├── database.py           # SQL Server connection
+│   └── redis_client.py       # Redis client
+├── services/
+│   ├── chat_service.py       # Main orchestration
+│   ├── context_manager.py    # Chat history management
+│   └── sql_agent.py          # SQL query processing
+├── chains/
+│   ├── sql_chain.py          # LangChain SQL agent
+│   └── qa_chain.py           # Question-answering chain
+├── models/schemas.py         # Pydantic models
+└── utils/
+    ├── prompts.py            # LLM prompts
+    └── validators.py         # Input validation
+```
+
+### Adding New Features
+
+1. **New Endpoints**: Add to `app/api/endpoints.py`
+2. **Business Logic**: Implement in `app/services/`
+3. **Data Models**: Define in `app/models/schemas.py`
+4. **LangChain Components**: Add to `app/chains/`
+
+### Testing
+
+Create a test database and run:
+```bash
+# Test database connection
+python -c "from app.core.database import db_manager; print(db_manager.test_connection())"
+
+# Test Redis connection  
+python -c "from app.core.redis_client import redis_client; print(redis_client.is_connected())"
+
+# Test full chat flow
+curl -X POST "http://localhost:8000/api/chat" \
+  -H "Content-Type: application/json" \
+  -d '{"chat_id": "test", "message": "SELECT 1 as test"}'
+```
+
+## Troubleshooting
+
+### Common Issues
+
+1. **Database Connection Failed**
+   ```bash
+   # Check SQL Server is running
+   sqlcmd -S localhost -U sa -P YourPassword
+
+   # Verify ODBC driver
+   odbcinst -q -d
+   ```
+
+2. **Redis Connection Failed**
+   ```bash
+   # Check Redis is running
+   redis-cli ping
+
+   # Start Redis if needed
+   redis-server
+   ```
+
+3. **OpenAI API Errors**
+   ```bash
+   # Verify API key
+   curl -H "Authorization: Bearer $OPENAI_API_KEY" \
+        https://api.openai.com/v1/models
+   ```
+
+4. **Import Errors**
+   ```bash
+   # Ensure virtual environment is activated
+   which python
+
+   # Reinstall dependencies
+   pip install -r requirements.txt --force-reinstall
+   ```
+
+### Logs
+
+Check application logs for detailed error information:
+```bash
+# Run with debug logging
+LOG_LEVEL=DEBUG python -m app.main
+```
+
+## Performance Tuning
+
+- **Database**: Adjust connection pool size in `database.py`
+- **Redis**: Configure memory limits and persistence
+- **LangChain**: Tune model parameters in `chains/`
+- **FastAPI**: Use uvicorn workers for production
+
+## Production Deployment
+
+For production deployment:
+
+1. Use environment-specific `.env` files
+2. Configure proper logging aggregation
+3. Set up monitoring for health endpoints
+4. Use reverse proxy (nginx/Apache)
+5. Configure SSL/TLS certificates
+6. Implement rate limiting
+7. Set up backup strategies for Redis
+
+## License
+
+This project is licensed under the MIT License.
+
+## Contributing
+
+1. Fork the repository
+2. Create a feature branch
+3. Make changes with tests
+4. Submit a pull request
+
+## Support
+
+For issues and questions:
+1. Check the troubleshooting section
+2. Review application logs
+3. Create an issue with detailed information
+
+////////////////////////////////////////////////////////////////////////////////
+// FILE: code_export.txt
+////////////////////////////////////////////////////////////////////////////////
+================================================================================
+CODE EXPORT - 2025-08-23 16:11:20
+LangChain SQL Assistant Project
+================================================================================
+
+PROJECT STRUCTURE:
+----------------------------------------
+langchain-assistant/
+  code_export.txt
+  export_code.py
+  postman_collection.json
+  postman_environment.json
+  README.md
+  requirements.txt
+  test_chat.py
+  test_health.py
+  app/
+    main.py
+    __init__.py
+    api/
+      endpoints.py
+      __init__.py
+    chains/
+      qa_chain.py
+      sql_chain.py
+      __init__.py
+    core/
+      config.py
+      database.py
+      redis_client.py
+      sql_context_storage.py
+      __init__.py
+    models/
+      schemas.py
+      __init__.py
+    services/
+      chat_service.py
+      context_manager.py
+      sql_agent.py
+      __init__.py
+    utils/
+      prompts.py
+      validators.py
+      __init__.py
+
+================================================================================
+FILE CONTENTS:
+================================================================================
+
+////////////////////////////////////////////////////////////////////////////////
+// FILE: README.md
+////////////////////////////////////////////////////////////////////////////////
+# LangChain SQL Assistant
+
+A production-ready chat assistant built with FastAPI and LangChain that can intelligently query SQL Server databases and maintain conversation context using Redis.
+
+## Features
+
+- 🤖 **Intelligent Chat Assistant** - Uses OpenAI GPT-4 for natural language understanding
+- 🗄️ **SQL Server Integration** - Safely queries SQL Server databases using LangChain SQL agents
+- 💾 **Conversation Memory** - Maintains chat history and context using Redis
+- 🔒 **Security First** - Input validation, SQL injection prevention, and query sanitization
+- 🚀 **FastAPI Backend** - High-performance async API with automatic documentation
+- 📊 **Health Monitoring** - Built-in health checks for database and Redis connections
+- 🔄 **Context-Aware** - Remembers previous conversations and provides relevant responses
+
+## Architecture
+
+```
+langchain-assistant/
+├── app/
+│   ├── api/                    # FastAPI endpoints
+│   ├── core/                   # Configuration, database, Redis
+│   ├── services/               # Business logic
+│   ├── models/                 # Pydantic schemas
+│   ├── chains/                 # LangChain components
+│   └── utils/                  # Utilities and validators
+├── requirements.txt
+├── .env.example
+└── README.md
+```
+
+## Prerequisites
+
+- Python 3.10+
+- SQL Server (Express/Developer/Standard)
+- Redis Server
+- OpenAI API Key
+
+## Installation
+
+### 1. Clone and Setup Environment
+
+```bash
+git clone <repository-url>
+cd langchain-assistant
+
+# Create virtual environment
+python -m venv venv
+
+# Activate virtual environment
+# Windows:
+venv\Scripts\activate
+# Linux/Mac:
+source venv/bin/activate
+
+# Install dependencies
+pip install -r requirements.txt
+```
+
+### 2. Install and Configure Redis
+
+#### Windows (WSL2 Recommended)
+```bash
+# Using WSL2
+sudo apt update
+sudo apt install redis-server
+redis-server
+
+# Or download Redis for Windows from:
+# https://github.com/tporadowski/redis/releases
+```
+
+#### Linux/Mac
+```bash
+# Ubuntu/Debian
+sudo apt install redis-server
+
+# macOS
+brew install redis
+brew services start redis
+```
+
+### 3. Configure SQL Server
+
+Ensure you have SQL Server running with:
+- Mixed mode authentication enabled
+- A database created for testing
+- Proper ODBC driver installed
+
+#### Install ODBC Driver (if needed)
+```bash
+# Windows: Download from Microsoft
+# Linux:
+curl https://packages.microsoft.com/keys/microsoft.asc | sudo apt-key add -
+curl https://packages.microsoft.com/config/ubuntu/20.04/prod.list > /etc/apt/sources.list.d/mssql-release.list
+sudo apt update
+sudo ACCEPT_EULA=Y apt install msodbcsql17
+```
+
+### 4. Environment Configuration
+
+```bash
+# Copy environment template
+cp .env.example .env
+
+# Edit .env with your configuration
+nano .env
+```
+
+Required environment variables:
+```env
+OPENAI_API_KEY=sk-your-openai-api-key
+SQL_SERVER_HOST=localhost
+SQL_SERVER_PORT=1433
+SQL_SERVER_DATABASE=YourDatabase
+SQL_SERVER_USERNAME=sa
+SQL_SERVER_PASSWORD=YourPassword123!
+SQL_SERVER_DRIVER=ODBC Driver 17 for SQL Server
+REDIS_HOST=localhost
+REDIS_PORT=6379
+REDIS_DB=0
+LOG_LEVEL=INFO
+MAX_CONTEXT_MESSAGES=10
+```
+
+### 5. Run the Application
+
+```bash
+# Development mode
+python -m app.main
+
+# Or using uvicorn directly
+uvicorn app.main:app --host 0.0.0.0 --port 8000 --reload
+```
+
+The API will be available at:
+- **API**: http://localhost:8000
+- **Documentation**: http://localhost:8000/docs
+- **Health Check**: http://localhost:8000/api/health
+
+## API Usage
+
+### Chat Endpoint
+
+```bash
+curl -X POST "http://localhost:8000/api/chat" \
+  -H "Content-Type: application/json" \
+  -d '{
+    "chat_id": "user123",
+    "message": "How many customers do we have?"
+  }'
+```
+
+Response:
+```json
+{
+  "response": "Based on the database query, you have 1,247 customers in total.",
+  "query_executed": "SELECT COUNT(*) as total_customers FROM Customers",
+  "success": true,
+  "error": null,
+  "timestamp": "2024-01-15T10:30:00"
+}
+```
+
+### Chat History
+
+```bash
+# Get chat history
+curl "http://localhost:8000/api/chat/user123/history"
+
+# Clear chat history
+curl -X DELETE "http://localhost:8000/api/chat/user123/history"
+```
+
+### Health Check
+
+```bash
+curl "http://localhost:8000/api/health"
+```
+
+## Example Use Cases
+
+### 1. Database Queries
+```json
+{
+  "chat_id": "user123",
+  "message": "Show me the top 5 customers by total orders"
+}
+```
+
+### 2. Contextual Follow-ups
+```json
+{
+  "chat_id": "user123", 
+  "message": "What about their total revenue?"
+}
+```
+
+### 3. General Questions
+```json
+{
+  "chat_id": "user123",
+  "message": "What is SQL Server?"
+}
+```
+
+## Security Features
+
+- **SQL Injection Prevention**: Validates and sanitizes all queries
+- **Read-Only Operations**: Only SELECT queries are allowed
+- **Input Validation**: Comprehensive validation using Pydantic
+- **Query Filtering**: Blocks dangerous SQL keywords and patterns
+- **Error Handling**: Secure error messages without exposing internals
+
+## Configuration
+
+### Logging
+Set `LOG_LEVEL` in `.env`:
+- `DEBUG`: Detailed logging including SQL queries
+- `INFO`: Standard operational logging
+- `WARNING`: Only warnings and errors
+- `ERROR`: Only errors
+
+### Context Management
+- `MAX_CONTEXT_MESSAGES`: Number of previous messages to maintain (default: 10)
+- Chat history TTL: 24 hours in Redis
+
+### Database Connection
+- Connection pooling with 5 connections
+- 30-second timeout
+- Auto-reconnection on failure
+
+## Development
+
+### Project Structure
+```
+app/
+├── api/endpoints.py           # FastAPI routes
+├── core/
+│   ├── config.py             # Settings and configuration
+│   ├── database.py           # SQL Server connection
+│   └── redis_client.py       # Redis client
+├── services/
+│   ├── chat_service.py       # Main orchestration
+│   ├── context_manager.py    # Chat history management
+│   └── sql_agent.py          # SQL query processing
+├── chains/
+│   ├── sql_chain.py          # LangChain SQL agent
+│   └── qa_chain.py           # Question-answering chain
+├── models/schemas.py         # Pydantic models
+└── utils/
+    ├── prompts.py            # LLM prompts
+    └── validators.py         # Input validation
+```
+
+### Adding New Features
+
+1. **New Endpoints**: Add to `app/api/endpoints.py`
+2. **Business Logic**: Implement in `app/services/`
+3. **Data Models**: Define in `app/models/schemas.py`
+4. **LangChain Components**: Add to `app/chains/`
+
+### Testing
+
+Create a test database and run:
+```bash
+# Test database connection
+python -c "from app.core.database import db_manager; print(db_manager.test_connection())"
+
+# Test Redis connection  
+python -c "from app.core.redis_client import redis_client; print(redis_client.is_connected())"
+
+# Test full chat flow
+curl -X POST "http://localhost:8000/api/chat" \
+  -H "Content-Type: application/json" \
+  -d '{"chat_id": "test", "message": "SELECT 1 as test"}'
+```
+
+## Troubleshooting
+
+### Common Issues
+
+1. **Database Connection Failed**
+   ```bash
+   # Check SQL Server is running
+   sqlcmd -S localhost -U sa -P YourPassword
+
+   # Verify ODBC driver
+   odbcinst -q -d
+   ```
+
+2. **Redis Connection Failed**
+   ```bash
+   # Check Redis is running
+   redis-cli ping
+
+   # Start Redis if needed
+   redis-server
+   ```
+
+3. **OpenAI API Errors**
+   ```bash
+   # Verify API key
+   curl -H "Authorization: Bearer $OPENAI_API_KEY" \
+        https://api.openai.com/v1/models
+   ```
+
+4. **Import Errors**
+   ```bash
+   # Ensure virtual environment is activated
+   which python
+
+   # Reinstall dependencies
+   pip install -r requirements.txt --force-reinstall
+   ```
+
+### Logs
+
+Check application logs for detailed error information:
+```bash
+# Run with debug logging
+LOG_LEVEL=DEBUG python -m app.main
+```
+
+## Performance Tuning
+
+- **Database**: Adjust connection pool size in `database.py`
+- **Redis**: Configure memory limits and persistence
+- **LangChain**: Tune model parameters in `chains/`
+- **FastAPI**: Use uvicorn workers for production
+
+## Production Deployment
+
+For production deployment:
+
+1. Use environment-specific `.env` files
+2. Configure proper logging aggregation
+3. Set up monitoring for health endpoints
+4. Use reverse proxy (nginx/Apache)
+5. Configure SSL/TLS certificates
+6. Implement rate limiting
+7. Set up backup strategies for Redis
+
+## License
+
+This project is licensed under the MIT License.
+
+## Contributing
+
+1. Fork the repository
+2. Create a feature branch
+3. Make changes with tests
+4. Submit a pull request
+
+## Support
+
+For issues and questions:
+1. Check the troubleshooting section
+2. Review application logs
+3. Create an issue with detailed information
+
+////////////////////////////////////////////////////////////////////////////////
+// FILE: export_code.py
+////////////////////////////////////////////////////////////////////////////////
+#!/usr/bin/env python3
+"""
+Script to export all necessary code files to a single text file
+Excludes .env files, virtual environments, and other unnecessary files
+"""
+
+import os
+import glob
+from datetime import datetime
+
+def should_include_file(file_path):
+    """Determine if a file should be included in the export"""
+    
+    # Files to exclude
+    exclude_patterns = [
+        '*.env*',
+        '*/__pycache__/*',
+        '*/venv/*',
+        '*/node_modules/*',
+        '*.pyc',
+        '*.pyo',
+        '*.pyd',
+        '*.so',
+        '*.egg-info/*',
+        '*/.git/*',
+        '*/.vscode/*',
+        '*/build/*',
+        '*/dist/*',
+        '*.log',
+        '*.tmp',
+        '*.cache',
+        'export_code.py',  # Don't include this script itself
+        'code_export.txt'  # Don't include previous exports
+    ]
+    
+    # Directories to exclude
+    exclude_dirs = [
+        'venv', '__pycache__', '.git', '.vscode', 'node_modules',
+        'build', 'dist', '.pytest_cache', '.coverage'
+    ]
+    
+    # Check if file matches exclude patterns
+    for pattern in exclude_patterns:
+        if glob.fnmatch.fnmatch(file_path.replace('\\', '/'), pattern):
+            return False
+    
+    # Check if file is in excluded directories
+    path_parts = file_path.replace('\\', '/').split('/')
+    for part in path_parts:
+        if part in exclude_dirs:
+            return False
+    
+    return True
+
+def get_file_extension_comment(file_path):
+    """Get appropriate comment syntax for file type"""
+    ext = os.path.splitext(file_path)[1].lower()
+    
+    if ext in ['.py']:
+        return '#'
+    elif ext in ['.js', '.ts', '.jsx', '.tsx']:
+        return '//'
+    elif ext in ['.html', '.xml']:
+        return '<!-- -->'
+    elif ext in ['.css']:
+        return '/* */'
+    elif ext in ['.sql']:
+        return '--'
+    elif ext in ['.yml', '.yaml']:
+        return '#'
+    elif ext in ['.json']:
+        return None  # JSON doesn't support comments
+    else:
+        return '#'  # Default
+
+def export_code_to_file(root_dir, output_file='code_export.txt'):
+    """Export all necessary code files to a single text file"""
+    
+    included_extensions = [
+        '.py', '.js', '.ts', '.jsx', '.tsx', '.html', '.css',
+        '.json', '.yml', '.yaml', '.md', '.txt', '.sql',
+        '.ini', '.cfg', '.conf', '.toml'
+    ]
+    
+    with open(output_file, 'w', encoding='utf-8') as output:
+        # Write header
+        output.write("=" * 80 + "\n")
+        output.write(f"CODE EXPORT - {datetime.now().strftime('%Y-%m-%d %H:%M:%S')}\n")
+        output.write("LangChain SQL Assistant Project\n")
+        output.write("=" * 80 + "\n\n")
+        
+        # Write project structure first
+        output.write("PROJECT STRUCTURE:\n")
+        output.write("-" * 40 + "\n")
+        
+        for root, dirs, files in os.walk(root_dir):
+            # Filter directories
+            dirs[:] = [d for d in dirs if should_include_file(os.path.join(root, d))]
+            
+            level = root.replace(root_dir, '').count(os.sep)
+            indent = '  ' * level
+            output.write(f"{indent}{os.path.basename(root)}/\n")
+            
+            sub_indent = '  ' * (level + 1)
+            for file in files:
+                file_path = os.path.join(root, file)
+                if should_include_file(file_path) and any(file.endswith(ext) for ext in included_extensions):
+                    output.write(f"{sub_indent}{file}\n")
+        
+        output.write("\n" + "=" * 80 + "\n")
+        output.write("FILE CONTENTS:\n")
+        output.write("=" * 80 + "\n\n")
+        
+        # Walk through directory and process files
+        file_count = 0
+        for root, dirs, files in os.walk(root_dir):
+            # Filter directories to avoid excluded ones
+            dirs[:] = [d for d in dirs if should_include_file(os.path.join(root, d))]
+            
+            for file in sorted(files):
+                file_path = os.path.join(root, file)
+                relative_path = os.path.relpath(file_path, root_dir)
+                
+                # Check if file should be included
+                if not should_include_file(file_path):
+                    continue
+                
+                # Check file extension
+                if not any(file.endswith(ext) for ext in included_extensions):
+                    continue
+                
+                try:
+                    with open(file_path, 'r', encoding='utf-8') as f:
+                        content = f.read()
+                    
+                    # Write file header
+                    output.write("/" * 80 + "\n")
+                    output.write(f"// FILE: {relative_path}\n")
+                    output.write("/" * 80 + "\n")
+                    
+                    # Write content
+                    output.write(content)
+                    
+                    # Ensure proper spacing between files
+                    if not content.endswith('\n'):
+                        output.write('\n')
+                    output.write('\n')
+                    
+                    file_count += 1
+                    print(f"Exported: {relative_path}")
+                
+                except Exception as e:
+                    output.write(f"// ERROR reading {relative_path}: {str(e)}\n\n")
+                    print(f"Error reading {relative_path}: {str(e)}")
+        
+        # Write footer
+        output.write("=" * 80 + "\n")
+        output.write(f"EXPORT COMPLETED - {file_count} files exported\n")
+        output.write(f"Generated on: {datetime.now().strftime('%Y-%m-%d %H:%M:%S')}\n")
+        output.write("=" * 80 + "\n")
+    
+    print(f"\nExport completed! {file_count} files exported to {output_file}")
+
+if __name__ == "__main__":
+    # Get the current directory (project root)
+    project_root = os.path.dirname(os.path.abspath(__file__))
+    
+    print("Starting code export...")
+    print(f"Project root: {project_root}")
+    
+    # Export code
+    export_code_to_file(project_root)
+    
+    print("Code export finished!")
+
+////////////////////////////////////////////////////////////////////////////////
+// FILE: postman_collection.json
+////////////////////////////////////////////////////////////////////////////////
+{
+  "info": {
+    "name": "LangChain SQL Assistant API",
+    "description": "Chat assistant with SQL Server integration using LangChain",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json",
+    "version": "1.0.0"
+  },
+  "item": [
+    {
+      "name": "Health Check",
+      "request": {
+        "method": "GET",
+        "header": [],
+        "url": {
+          "raw": "{{base_url}}/api/health",
+          "host": [
+            "{{base_url}}"
+          ],
+          "path": [
+            "api",
+            "health"
+          ]
+        },
+        "description": "Check the health status of the API and its dependencies"
+      },
+      "response": []
+    },
+    {
+      "name": "Get API Info",
+      "request": {
+        "method": "GET",
+        "header": [],
+        "url": {
+          "raw": "{{base_url}}/api/info",
+          "host": [
+            "{{base_url}}"
+          ],
+          "path": [
+            "api",
+            "info"
+          ]
+        },
+        "description": "Get information about the API and available endpoints"
+      },
+      "response": []
+    },
+    {
+      "name": "Send Chat Message",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"chat_id\": \"test-chat-001\",\n  \"message\": \"Hello, can you help me with SQL queries?\"\n}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        },
+        "url": {
+          "raw": "{{base_url}}/api/chat",
+          "host": [
+            "{{base_url}}"
+          ],
+          "path": [
+            "api",
+            "chat"
+          ]
+        },
+        "description": "Send a chat message to the assistant"
+      },
+      "response": []
+    },
+    {
+      "name": "Send SQL Query Message",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"chat_id\": \"test-chat-001\",\n  \"message\": \"Show me all tables in the database\"\n}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        },
+        "url": {
+          "raw": "{{base_url}}/api/chat",
+          "host": [
+            "{{base_url}}"
+          ],
+          "path": [
+            "api",
+            "chat"
+          ]
+        },
+        "description": "Send a SQL-related message to trigger database queries"
+      },
+      "response": []
+    },
+    {
+      "name": "Get Chat History",
+      "request": {
+        "method": "GET",
+        "header": [],
+        "url": {
+          "raw": "{{base_url}}/api/chat/{{chat_id}}/history",
+          "host": [
+            "{{base_url}}"
+          ],
+          "path": [
+            "api",
+            "chat",
+            "{{chat_id}}",
+            "history"
+          ]
+        },
+        "description": "Get the chat history for a specific chat session"
+      },
+      "response": []
+    },
+    {
+      "name": "Clear Chat History",
+      "request": {
+        "method": "DELETE",
+        "header": [],
+        "url": {
+          "raw": "{{base_url}}/api/chat/{{chat_id}}/history",
+          "host": [
+            "{{base_url}}"
+          ],
+          "path": [
+            "api",
+            "chat",
+            "{{chat_id}}",
+            "history"
+          ]
+        },
+        "description": "Clear the chat history for a specific chat session"
+      },
+      "response": []
+    },
+    {
+      "name": "Root Endpoint",
+      "request": {
+        "method": "GET",
+        "header": [],
+        "url": {
+          "raw": "{{base_url}}/",
+          "host": [
+            "{{base_url}}"
+          ],
+          "path": [
+            ""
+          ]
+        },
+        "description": "Get basic API information from the root endpoint"
+      },
+      "response": []
+    }
+  ],
+  "variable": [
+    {
+      "key": "base_url",
+      "value": "http://localhost:8000",
+      "type": "string",
+      "description": "Base URL for the LangChain SQL Assistant API"
+    },
+    {
+      "key": "chat_id",
+      "value": "test-chat-001",
+      "type": "string",
+      "description": "Chat session identifier for testing"
+    }
+  ]
+}
+
+////////////////////////////////////////////////////////////////////////////////
+// FILE: postman_environment.json
+////////////////////////////////////////////////////////////////////////////////
+{
+	"id": "langchain-sql-assistant-env",
+	"name": "LangChain SQL Assistant",
+	"values": [
+		{
+			"key": "base_url",
+			"value": "http://localhost:8000",
+			"type": "default",
+			"enabled": true
+		},
+		{
+			"key": "api_base_url",
+			"value": "{{base_url}}/api",
+			"type": "default",
+			"enabled": true
+		},
+		{
+			"key": "chat_id",
+			"value": "test-chat-123",
+			"type": "default",
+			"enabled": true
+		},
+		{
+			"key": "openai_api_key",
+			"value": "sk-your-api-key-here",
+			"type": "secret",
+			"enabled": true
+		},
+		{
+			"key": "sql_server_host",
+			"value": "localhost",
+			"type": "default",
+			"enabled": true
+		},
+		{
+			"key": "sql_server_port",
+			"value": "1433",
+			"type": "default",
+			"enabled": true
+		},
+		{
+			"key": "sql_server_database",
+			"value": "MyDatabase",
+			"type": "default",
+			"enabled": true
+		},
+		{
+			"key": "sql_server_username",
+			"value": "sa",
+			"type": "default",
+			"enabled": true
+		},
+		{
+			"key": "sql_server_password",
+			"value": "MyPassword123!",
+			"type": "secret",
+			"enabled": true
+		},
+		{
+			"key": "content_type",
+			"value": "application/json",
+			"type": "default",
+			"enabled": true
+		}
+	],
+	"_postman_variable_scope": "environment"
+}
+
+////////////////////////////////////////////////////////////////////////////////
+// FILE: requirements.txt
+////////////////////////////////////////////////////////////////////////////////
+fastapi==0.104.1
+uvicorn==0.24.0
+langchain==0.1.0
+langchain-openai==0.0.5
+langchain-community==0.0.10
+sqlalchemy==2.0.25
+pyodbc==5.0.1
+python-dotenv==1.0.0
+pydantic==2.5.0
+# redis==5.0.1  # Removed - using SQL Server for context storage
+pydantic-settings==2.1.0
+
+////////////////////////////////////////////////////////////////////////////////
+// FILE: test_chat.py
+////////////////////////////////////////////////////////////////////////////////
+import asyncio
+import sys
+import os
+
+sys.path.append(os.path.dirname(os.path.abspath(__file__)))
+
+from app.core.database import db_manager
+from app.core.redis_client import redis_client
+from app.services.chat_service import chat_service
+from app.models.schemas import ChatRequest
+
+async def test_basic_functionality():
+    print("🧪 Testing LangChain SQL Assistant")
+    print("=" * 50)
+    
+    # Test 1: Database connection
+    print("1. Testing database connection...")
+    db_connected = db_manager.test_connection()
+    print(f"   Database connected: {'✅' if db_connected else '❌'}")
+    
+    # Test 2: Redis connection
+    print("2. Testing Redis connection...")
+    redis_connected = redis_client.is_connected()
+    print(f"   Redis connected: {'✅' if redis_connected else '❌'}")
+    
+    # Test 3: Health check
+    print("3. Testing health check...")
+    health = chat_service.health_check()
+    print(f"   Health status: {health['status']} {'✅' if health['success'] else '❌'}")
+    
+    # Test 4: Direct question (no database)
+    print("4. Testing direct question...")
+    try:
+        request = ChatRequest(chat_id="test_user", message="What is SQL Server?")
+        response = await chat_service.process_message(request)
+        print(f"   Response received: {'✅' if response.success else '❌'}")
+        print(f"   Response: {response.response[:100]}...")
+    except Exception as e:
+        print(f"   Error: ❌ {e}")
+    
+    # Test 5: Database question (if connected)
+    if db_connected:
+        print("5. Testing database question...")
+        try:
+            request = ChatRequest(chat_id="test_user", message="Show me all table names")
+            response = await chat_service.process_message(request)
+            print(f"   Response received: {'✅' if response.success else '❌'}")
+            print(f"   Query executed: {response.query_executed}")
+            print(f"   Response: {response.response[:100]}...")
+        except Exception as e:
+            print(f"   Error: ❌ {e}")
+    else:
+        print("5. Skipping database test (no connection)")
+    
+    # Test 6: Chat history
+    print("6. Testing chat history...")
+    try:
+        history = chat_service.get_chat_history("test_user")
+        print(f"   History retrieved: {'✅' if history['success'] else '❌'}")
+        print(f"   Messages count: {history.get('total_messages', 0)}")
+    except Exception as e:
+        print(f"   Error: ❌ {e}")
+    
+    print("\n🎉 Testing completed!")
+
+if __name__ == "__main__":
+    asyncio.run(test_basic_functionality())
+
+////////////////////////////////////////////////////////////////////////////////
+// FILE: test_health.py
+////////////////////////////////////////////////////////////////////////////////
+#!/usr/bin/env python3
+
+import sys
+import os
+sys.path.append(os.path.dirname(os.path.abspath(__file__)))
+
+try:
+    from app.services.chat_service import chat_service
+    
+    print("Testing health check function...")
+    result = chat_service.health_check()
+    print(f"Result: {result}")
+    
+    from app.models.schemas import HealthResponse
+    response = HealthResponse(
+        status=result["status"],
+        database_connected=result["database_connected"],
+        redis_connected=result["redis_connected"]
+    )
+    print(f"HealthResponse created: {response}")
+    print(f"Model dump: {response.model_dump()}")
+    
+except Exception as e:
+    print(f"Error: {e}")
+    import traceback
+    traceback.print_exc()
+
+////////////////////////////////////////////////////////////////////////////////
+// FILE: app\__init__.py
+////////////////////////////////////////////////////////////////////////////////
+
+
+////////////////////////////////////////////////////////////////////////////////
+// FILE: app\main.py
+////////////////////////////////////////////////////////////////////////////////
+import logging
+from fastapi import FastAPI
+from fastapi.middleware.cors import CORSMiddleware
+from contextlib import asynccontextmanager
+from app.api import endpoints
+from app.core.config import settings
+from app.core.database import db_manager
+# from app.core.redis_client import redis_client  # Keep for reference
+from app.core.sql_context_storage import sql_context_storage
+
+logger = logging.getLogger(__name__)
+
+@asynccontextmanager
+async def lifespan(app: FastAPI):
+    logger.info("Starting LangChain SQL Assistant...")
+    
+    try:
+        db_connected = db_manager.test_connection()
+        sql_storage_connected = sql_context_storage.is_connected()
+        
+        logger.info(f"Database connected: {db_connected}")
+        logger.info(f"SQL context storage connected: {sql_storage_connected}")
+        
+        if not db_connected:
+            logger.warning("Database connection failed - some features may not work")
+        
+        if not sql_storage_connected:
+            logger.warning("SQL context storage connection failed - chat history will not persist")
+        
+        yield
+        
+    except Exception as e:
+        logger.error(f"Error during startup: {e}")
+        raise
+    finally:
+        logger.info("Shutting down LangChain SQL Assistant...")
+        try:
+            db_manager.close()
+            sql_context_storage.close()
+        except Exception as e:
+            logger.error(f"Error during shutdown: {e}")
+
+app = FastAPI(
+    title="LangChain SQL Assistant",
+    description="Chat assistant with SQL Server integration using LangChain",
+    version="1.0.0",
+    lifespan=lifespan
+)
+
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=["*"],
+    allow_credentials=True,
+    allow_methods=["*"],
+    allow_headers=["*"],
+)
+
+app.include_router(endpoints.router, prefix="/api")
+
+@app.get("/")
+async def root():
+    return {
+        "message": "LangChain SQL Assistant API",
+        "version": "1.0.0",
+        "docs": "/docs",
+        "health": "/api/health"
+    }
+
+if __name__ == "__main__":
+    import uvicorn
+    
+    logger.info(f"Starting server with log level: {settings.log_level}")
+    
+    uvicorn.run(
+        "app.main:app",
+        host="0.0.0.0",
+        port=8000,
+        reload=True if settings.log_level.upper() == "DEBUG" else False,
+        log_level=settings.log_level.lower()
+    )
+
+////////////////////////////////////////////////////////////////////////////////
+// FILE: app\api\__init__.py
+////////////////////////////////////////////////////////////////////////////////
+
+
+////////////////////////////////////////////////////////////////////////////////
+// FILE: app\api\endpoints.py
+////////////////////////////////////////////////////////////////////////////////
+import logging
+from datetime import datetime
+from fastapi import APIRouter, HTTPException, Depends
+from fastapi.responses import JSONResponse
+from app.models.schemas import (
+    ChatRequest, ChatResponse, HealthResponse, ErrorResponse
+)
+from app.services.chat_service import chat_service
+from app.core.config import settings
+
+logger = logging.getLogger(__name__)
+
+router = APIRouter()
+
+@router.post("/chat", response_model=ChatResponse)
+async def chat_endpoint(request: ChatRequest):
+    try:
+        logger.info(f"Chat request received for chat_id: {request.chat_id}")
+        
+        response = await chat_service.process_message(request)
+        
+        if not response.success:
+            logger.warning(f"Chat request failed: {response.error}")
+        
+        return response
+        
+    except Exception as e:
+        logger.error(f"Unexpected error in chat endpoint: {e}")
+        raise HTTPException(
+            status_code=500,
+            detail=f"Internal server error: {str(e)}"
+        )
+
+@router.get("/chat/{chat_id}/history")
+async def get_chat_history(chat_id: str):
+    try:
+        logger.info(f"Chat history requested for chat_id: {chat_id}")
+        
+        result = chat_service.get_chat_history(chat_id)
+        
+        if not result["success"]:
+            raise HTTPException(
+                status_code=400,
+                detail=result["error"]
+            )
+        
+        return result
+        
+    except HTTPException:
+        raise
+    except Exception as e:
+        logger.error(f"Error getting chat history: {e}")
+        raise HTTPException(
+            status_code=500,
+            detail=f"Internal server error: {str(e)}"
+        )
+
+@router.delete("/chat/{chat_id}/history")
+async def clear_chat_history(chat_id: str):
+    try:
+        logger.info(f"Clear chat history requested for chat_id: {chat_id}")
+        
+        result = chat_service.clear_chat_history(chat_id)
+        
+        if not result["success"]:
+            raise HTTPException(
+                status_code=400,
+                detail=result["error"]
+            )
+        
+        return result
+        
+    except HTTPException:
+        raise
+    except Exception as e:
+        logger.error(f"Error clearing chat history: {e}")
+        raise HTTPException(
+            status_code=500,
+            detail=f"Internal server error: {str(e)}"
+        )
+
+@router.get("/health", response_model=HealthResponse)
+async def health_check():
+    try:
+        result = chat_service.health_check()
+        
+        status_code = 200 if result["success"] and result["status"] == "healthy" else 503
+        
+        return JSONResponse(
+            status_code=status_code,
+            content={
+                "status": result["status"],
+                "database_connected": result["database_connected"],
+                "redis_connected": result["redis_connected"],
+                "timestamp": datetime.now().isoformat()
+            }
+        )
+        
+    except Exception as e:
+        logger.error(f"Error in health check: {e}")
+        return JSONResponse(
+            status_code=503,
+            content={
+                "status": "unhealthy",
+                "database_connected": False,
+                "redis_connected": False,
+                "timestamp": datetime.now().isoformat()
+            }
+        )
+
+@router.get("/info")
+async def get_info():
+    return {
+        "application": "LangChain SQL Assistant",
+        "version": "1.0.0",
+        "description": "Chat assistant with SQL Server integration using LangChain",
+        "endpoints": {
+            "chat": "POST /api/chat",
+            "history": "GET /api/chat/{chat_id}/history",
+            "clear_history": "DELETE /api/chat/{chat_id}/history",
+            "health": "GET /api/health",
+            "info": "GET /api/info"
+        }
+    }
+
+
+////////////////////////////////////////////////////////////////////////////////
+// FILE: app\chains\__init__.py
+////////////////////////////////////////////////////////////////////////////////
+
+
+////////////////////////////////////////////////////////////////////////////////
+// FILE: app\chains\qa_chain.py
+////////////////////////////////////////////////////////////////////////////////
+import logging
+from typing import Dict, Any
+from langchain.chains import LLMChain
+from langchain.prompts import PromptTemplate
+from langchain_openai import ChatOpenAI
+from app.core.config import settings
+from app.utils.prompts import QA_CHAIN_TEMPLATE, ROUTER_TEMPLATE
+
+logger = logging.getLogger(__name__)
+
+class QAChain:
+    def __init__(self):
+        self.llm = ChatOpenAI(
+            openai_api_key=settings.openai_api_key,
+            model_name=settings.openai_model,
+            temperature=settings.openai_temperature
+        )
+        
+        self.qa_prompt = PromptTemplate(
+            input_variables=["context", "question"],
+            template=QA_CHAIN_TEMPLATE
+        )
+        
+        self.router_prompt = PromptTemplate(
+            input_variables=["question", "context"],
+            template=ROUTER_TEMPLATE
+        )
+        
+        self.qa_chain = LLMChain(llm=self.llm, prompt=self.qa_prompt)
+        self.router_chain = LLMChain(llm=self.llm, prompt=self.router_prompt)
+
+    def answer_question(self, question: str, context: str = "") -> Dict[str, Any]:
+        try:
+            response = self.qa_chain.run(
+                question=question,
+                context=context
+            )
+            
+            return {
+                "response": response.strip(),
+                "success": True
+            }
+            
+        except Exception as e:
+            logger.error(f"Error in QA chain: {e}")
+            return {
+                "response": "I'm sorry, I encountered an error while processing your question.",
+                "success": False,
+                "error": str(e)
+            }
+
+    def route_question(self, question: str, context: str = "") -> str:
+        try:
+            result = self.router_chain.run(
+                question=question,
+                context=context
+            )
+            
+            result = result.strip().upper()
+            
+            if "DATABASE" in result:
+                return "DATABASE"
+            elif "DIRECT" in result:
+                return "DIRECT"
+            else:
+                database_indicators = [
+                    "table", "database", "query", "select", "count", "records",
+                    "customers", "orders", "products", "sales", "data",
+                    "how many", "show me", "list", "find"
+                ]
+                
+                question_lower = question.lower()
+                if any(indicator in question_lower for indicator in database_indicators):
+                    return "DATABASE"
+                else:
+                    return "DIRECT"
+                    
+        except Exception as e:
+            logger.error(f"Error in routing: {e}")
+            return "DIRECT"
+
+qa_chain = QAChain()
+
+////////////////////////////////////////////////////////////////////////////////
+// FILE: app\chains\sql_chain.py
+////////////////////////////////////////////////////////////////////////////////
+import logging
+from typing import Optional, Dict, Any
+from langchain.agents import create_sql_agent
+from langchain.agents.agent_toolkits import SQLDatabaseToolkit
+from langchain.sql_database import SQLDatabase
+from langchain.llms.openai import OpenAI
+from langchain_openai import ChatOpenAI
+from langchain.agents.agent_types import AgentType
+from app.core.config import settings
+from app.core.database import db_manager
+from app.utils.validators import SQLValidator
+from app.utils.prompts import SQL_AGENT_PREFIX
+
+logger = logging.getLogger(__name__)
+
+class SQLChain:
+    def __init__(self):
+        self._agent = None
+        self._db = None
+        self._setup_agent()
+
+    def _setup_agent(self):
+        try:
+            self._db = SQLDatabase(db_manager.engine)
+            
+            llm = ChatOpenAI(
+                openai_api_key=settings.openai_api_key,
+                model_name=settings.openai_model,
+                temperature=settings.openai_temperature
+            )
+            
+            toolkit = SQLDatabaseToolkit(db=self._db, llm=llm)
+            
+            self._agent = create_sql_agent(
+                llm=llm,
+                toolkit=toolkit,
+                verbose=True,
+                agent_type=AgentType.ZERO_SHOT_REACT_DESCRIPTION,
+                handle_parsing_errors=True,
+                max_iterations=3,
+                early_stopping_method="generate"
+            )
+            
+            logger.info("SQL agent initialized successfully")
+            
+        except Exception as e:
+            logger.error(f"Failed to initialize SQL agent: {e}")
+            self._agent = None
+
+    def _get_table_info(self) -> str:
+        try:
+            return db_manager.get_table_info()
+        except Exception as e:
+            logger.error(f"Error getting table info: {e}")
+            return "Table information not available"
+
+    def execute_query(self, question: str, context: str = "") -> Dict[str, Any]:
+        if not self._agent:
+            return {
+                "response": "SQL agent is not available. Please check database connection.",
+                "success": False,
+                "error": "Agent not initialized"
+            }
+
+        try:
+            table_info = self._get_table_info()
+            
+            enhanced_prompt = SQL_AGENT_PREFIX.format(
+                table_info=table_info,
+                context=context
+            )
+            
+            full_question = f"{enhanced_prompt}\n\nUser question: {question}"
+            
+            result = self._agent.run(full_question)
+            
+            executed_query = self._extract_query_from_result(result)
+            
+            if executed_query:
+                is_safe, safety_message = SQLValidator.is_safe_query(executed_query)
+                if not is_safe:
+                    return {
+                        "response": f"Query validation failed: {safety_message}",
+                        "success": False,
+                        "error": "Unsafe query detected",
+                        "query_executed": executed_query
+                    }
+
+            return {
+                "response": result,
+                "success": True,
+                "query_executed": executed_query
+            }
+
+        except Exception as e:
+            logger.error(f"Error executing SQL query: {e}")
+            return {
+                "response": f"I encountered an error while processing your request: {str(e)}",
+                "success": False,
+                "error": str(e)
+            }
+
+    def _extract_query_from_result(self, result: str) -> Optional[str]:
+        try:
+            import re
+            
+            sql_patterns = [
+                r'```sql\s*(.*?)\s*```',
+                r'SQL:\s*(SELECT.*?)(?:\n|$)',
+                r'(SELECT\s+.*?)(?:\n\n|$)',
+            ]
+            
+            for pattern in sql_patterns:
+                match = re.search(pattern, result, re.DOTALL | re.IGNORECASE)
+                if match:
+                    query = match.group(1).strip()
+                    if query and query.upper().startswith('SELECT'):
+                        return SQLValidator.sanitize_query(query)
+            
+            return None
+            
+        except Exception as e:
+            logger.error(f"Error extracting query from result: {e}")
+            return None
+
+    def test_connection(self) -> bool:
+        try:
+            if not self._db:
+                return False
+            
+            test_result = self._db.run("SELECT 1 as test")
+            return "1" in str(test_result)
+            
+        except Exception as e:
+            logger.error(f"SQL connection test failed: {e}")
+            return False
+
+sql_chain = SQLChain()
+
+////////////////////////////////////////////////////////////////////////////////
+// FILE: app\core\__init__.py
+////////////////////////////////////////////////////////////////////////////////
+
+
+////////////////////////////////////////////////////////////////////////////////
+// FILE: app\core\config.py
+////////////////////////////////////////////////////////////////////////////////
+import os
+import logging
+from pydantic import validator
+from pydantic_settings import BaseSettings
+from dotenv import load_dotenv
+
+load_dotenv()
+
+class Settings(BaseSettings):
+    openai_api_key: str
+    openai_model: str = "gpt-5-turbo"
+    openai_temperature: float = 0.7
+    sql_server_host: str = "localhost"
+    sql_server_port: int = 1433
+    sql_server_database: str
+    sql_server_username: str
+    sql_server_password: str
+    sql_server_driver: str = "ODBC Driver 17 for SQL Server"
+    # Redis configuration (kept for reference, not used)
+    # redis_host: str = "localhost"
+    # redis_port: int = 6379
+    # redis_db: int = 0
+    log_level: str = "INFO"
+    max_context_messages: int = 10
+
+    @validator('openai_api_key')
+    def validate_openai_key(cls, v):
+        if not v or not v.startswith('sk-'):
+            raise ValueError('Valid OpenAI API key is required')
+        return v
+
+    @property
+    def sql_connection_string(self) -> str:
+        # Use working connection string format with URL encoding
+        from urllib.parse import quote_plus
+        password_encoded = quote_plus(self.sql_server_password)
+        driver_encoded = self.sql_server_driver.replace(' ', '+')
+        return (
+            f"mssql+pyodbc://{self.sql_server_username}:{password_encoded}@"
+            f"{self.sql_server_host}/"
+            f"{self.sql_server_database}?driver={driver_encoded}&Encrypt=no&TrustServerCertificate=yes"
+        )
+
+    model_config = {
+        "env_file": ".env",
+        "case_sensitive": False,
+        "extra": "ignore"  # Ignore extra environment variables
+    }
+
+settings = Settings()
+
+logging.basicConfig(
+    level=getattr(logging, settings.log_level.upper()),
+    format="%(asctime)s - %(name)s - %(levelname)s - %(message)s"
+)
+
+logger = logging.getLogger(__name__)
+
+////////////////////////////////////////////////////////////////////////////////
+// FILE: app\core\database.py
+////////////////////////////////////////////////////////////////////////////////
+import logging
+from typing import Optional
+from sqlalchemy import create_engine, MetaData, text, inspect
+from sqlalchemy.engine import Engine
+from sqlalchemy.exc import SQLAlchemyError
+from sqlalchemy.pool import QueuePool
+from app.core.config import settings
+
+logger = logging.getLogger(__name__)
+
+class DatabaseManager:
+    def __init__(self):
+        self._engine: Optional[Engine] = None
+        self._metadata: Optional[MetaData] = None
+
+    @property
+    def engine(self) -> Engine:
+        if self._engine is None:
+            self._engine = self._create_engine()
+        return self._engine
+
+    def _create_engine(self) -> Engine:
+        try:
+            engine = create_engine(
+                settings.sql_connection_string,
+                poolclass=QueuePool,
+                pool_size=5,
+                max_overflow=10,
+                pool_timeout=30,
+                pool_recycle=3600,
+                echo=settings.log_level.upper() == "DEBUG"
+            )
+            
+            with engine.connect() as conn:
+                conn.execute(text("SELECT 1"))
+            
+            logger.info("Database connection established successfully")
+            return engine
+            
+        except Exception as e:
+            logger.error(f"Failed to create database engine: {e}")
+            raise
+
+    def get_table_info(self) -> str:
+        try:
+            inspector = inspect(self.engine)
+            tables = inspector.get_table_names()
+            
+            table_info = []
+            for table_name in tables:
+                columns = inspector.get_columns(table_name)
+                column_info = []
+                for col in columns:
+                    column_info.append(f"  {col['name']} ({col['type']})")
+                
+                table_info.append(f"Table: {table_name}\n" + "\n".join(column_info))
+            
+            return "\n\n".join(table_info)
+            
+        except SQLAlchemyError as e:
+            logger.error(f"Error getting table info: {e}")
+            return "Error: Could not retrieve table information"
+
+    def test_connection(self) -> bool:
+        try:
+            with self.engine.connect() as conn:
+                result = conn.execute(text("SELECT 1 as test"))
+                return result.fetchone()[0] == 1
+        except Exception as e:
+            logger.error(f"Database connection test failed: {e}")
+            return False
+
+    def close(self):
+        if self._engine:
+            self._engine.dispose()
+            self._engine = None
+            logger.info("Database connection closed")
+
+db_manager = DatabaseManager()
+
+////////////////////////////////////////////////////////////////////////////////
+// FILE: app\core\redis_client.py
+////////////////////////////////////////////////////////////////////////////////
+import json
+import logging
+from typing import List, Optional, Dict, Any
+import redis
+from app.core.config import settings
+
+logger = logging.getLogger(__name__)
+
+class RedisClient:
+    _instance = None
+    
+    def __new__(cls):
+        if cls._instance is None:
+            cls._instance = super(RedisClient, cls).__new__(cls)
+        return cls._instance
+    
+    def __init__(self):
+        if not hasattr(self, 'initialized'):
+            self.redis_client = None
+            self.initialized = True
+            self._connect()
+    
+    def _connect(self):
+        try:
+            self.redis_client = redis.Redis(
+                host=settings.redis_host,
+                port=settings.redis_port,
+                db=settings.redis_db,
+                decode_responses=True,
+                socket_connect_timeout=5,
+                socket_timeout=5
+            )
+            
+            self.redis_client.ping()
+            logger.info("Redis connection established successfully")
+            
+        except redis.RedisError as e:
+            logger.warning(f"Redis connection failed: {e}. Chat history will not be persisted.")
+            self.redis_client = None
+        except Exception as e:
+            logger.error(f"Unexpected error connecting to Redis: {e}")
+            self.redis_client = None
+    
+    def is_connected(self) -> bool:
+        if self.redis_client is None:
+            return False
+        try:
+            self.redis_client.ping()
+            return True
+        except:
+            return False
+    
+    def get_chat_history(self, chat_id: str) -> List[Dict[str, Any]]:
+        if not self.is_connected():
+            return []
+        
+        try:
+            key = f"chat_history:{chat_id}"
+            history_json = self.redis_client.get(key)
+            
+            if history_json:
+                return json.loads(history_json)
+            return []
+            
+        except (redis.RedisError, json.JSONDecodeError) as e:
+            logger.error(f"Error retrieving chat history for {chat_id}: {e}")
+            return []
+    
+    def save_chat_history(self, chat_id: str, messages: List[Dict[str, Any]], ttl_hours: int = 24):
+        if not self.is_connected():
+            logger.warning("Redis not connected. Chat history not saved.")
+            return False
+        
+        try:
+            key = f"chat_history:{chat_id}"
+            
+            limited_messages = messages[-settings.max_context_messages:]
+            
+            self.redis_client.setex(
+                key,
+                ttl_hours * 3600,
+                json.dumps(limited_messages)
+            )
+            
+            logger.debug(f"Chat history saved for {chat_id}")
+            return True
+            
+        except (redis.RedisError, json.JSONEncodeError) as e:
+            logger.error(f"Error saving chat history for {chat_id}: {e}")
+            return False
+    
+    def add_message_to_history(self, chat_id: str, role: str, content: str, query: Optional[str] = None):
+        current_history = self.get_chat_history(chat_id)
+        
+        message = {
+            "role": role,
+            "content": content,
+            "timestamp": self._get_timestamp()
+        }
+        
+        if query:
+            message["query_executed"] = query
+        
+        current_history.append(message)
+        
+        self.save_chat_history(chat_id, current_history)
+    
+    def clear_chat_history(self, chat_id: str) -> bool:
+        if not self.is_connected():
+            return False
+        
+        try:
+            key = f"chat_history:{chat_id}"
+            self.redis_client.delete(key)
+            logger.info(f"Chat history cleared for {chat_id}")
+            return True
+            
+        except redis.RedisError as e:
+            logger.error(f"Error clearing chat history for {chat_id}: {e}")
+            return False
+    
+    def _get_timestamp(self) -> str:
+        from datetime import datetime
+        return datetime.now().isoformat()
+    
+    def close(self):
+        if self.redis_client:
+            self.redis_client.close()
+            logger.info("Redis connection closed")
+
+redis_client = RedisClient()
+
+////////////////////////////////////////////////////////////////////////////////
+// FILE: app\core\sql_context_storage.py
+////////////////////////////////////////////////////////////////////////////////
+import json
+import logging
+from typing import List, Optional, Dict, Any
+from datetime import datetime, timedelta
+from sqlalchemy import create_engine, Column, String, DateTime, Text, Integer
+from sqlalchemy.ext.declarative import declarative_base
+from sqlalchemy.orm import sessionmaker, Session
+from app.core.config import settings
+
+logger = logging.getLogger(__name__)
+
+Base = declarative_base()
+
+class ChatHistory(Base):
+    __tablename__ = "chat_history"
+    
+    id = Column(Integer, primary_key=True, autoincrement=True)
+    chat_id = Column(String(255), nullable=False, index=True)
+    role = Column(String(50), nullable=False)
+    content = Column(Text, nullable=False)
+    timestamp = Column(DateTime, nullable=False, default=datetime.utcnow)
+    query_executed = Column(Text, nullable=True)
+
+class SQLContextStorage:
+    _instance = None
+    
+    def __new__(cls):
+        if cls._instance is None:
+            cls._instance = super(SQLContextStorage, cls).__new__(cls)
+        return cls._instance
+    
+    def __init__(self):
+        if not hasattr(self, 'initialized'):
+            self.engine = None
+            self.SessionLocal = None
+            self.initialized = True
+            self._connect()
+    
+    def _connect(self):
+        try:
+            self.engine = create_engine(
+                settings.sql_connection_string,
+                echo=False,
+                pool_pre_ping=True,
+                pool_recycle=300
+            )
+            
+            # Create tables if they don't exist
+            Base.metadata.create_all(bind=self.engine)
+            
+            self.SessionLocal = sessionmaker(
+                autocommit=False,
+                autoflush=False,
+                bind=self.engine
+            )
+            
+            logger.info("SQL Server connection established successfully")
+            
+        except Exception as e:
+            logger.error(f"SQL Server connection failed: {e}. Chat history will not be persisted.")
+            self.engine = None
+            self.SessionLocal = None
+    
+    def is_connected(self) -> bool:
+        if self.engine is None:
+            return False
+        try:
+            with self.engine.connect() as conn:
+                conn.execute("SELECT 1")
+            return True
+        except:
+            return False
+    
+    def get_session(self) -> Optional[Session]:
+        if not self.is_connected():
+            return None
+        return self.SessionLocal()
+    
+    def get_chat_history(self, chat_id: str) -> List[Dict[str, Any]]:
+        if not self.is_connected():
+            return []
+        
+        session = self.get_session()
+        if not session:
+            return []
+        
+        try:
+            # Get the most recent messages limited by max_context_messages
+            messages = session.query(ChatHistory).filter(
+                ChatHistory.chat_id == chat_id
+            ).order_by(
+                ChatHistory.timestamp.desc()
+            ).limit(settings.max_context_messages).all()
+            
+            # Reverse to get chronological order
+            messages = list(reversed(messages))
+            
+            result = []
+            for msg in messages:
+                message_dict = {
+                    "role": msg.role,
+                    "content": msg.content,
+                    "timestamp": msg.timestamp.isoformat()
+                }
+                if msg.query_executed:
+                    message_dict["query_executed"] = msg.query_executed
+                result.append(message_dict)
+            
+            return result
+            
+        except Exception as e:
+            logger.error(f"Error retrieving chat history for {chat_id}: {e}")
+            return []
+        finally:
+            session.close()
+    
+    def save_chat_history(self, chat_id: str, messages: List[Dict[str, Any]], ttl_hours: int = 24):
+        if not self.is_connected():
+            logger.warning("SQL Server not connected. Chat history not saved.")
+            return False
+        
+        session = self.get_session()
+        if not session:
+            return False
+        
+        try:
+            # Clear existing history for this chat_id
+            session.query(ChatHistory).filter(
+                ChatHistory.chat_id == chat_id
+            ).delete()
+            
+            # Add new messages
+            for msg in messages:
+                timestamp = msg.get("timestamp")
+                if timestamp:
+                    if isinstance(timestamp, str):
+                        timestamp = datetime.fromisoformat(timestamp.replace('Z', '+00:00'))
+                else:
+                    timestamp = datetime.utcnow()
+                
+                chat_record = ChatHistory(
+                    chat_id=chat_id,
+                    role=msg["role"],
+                    content=msg["content"],
+                    timestamp=timestamp,
+                    query_executed=msg.get("query_executed")
+                )
+                session.add(chat_record)
+            
+            session.commit()
+            
+            # Clean up old messages (older than ttl_hours)
+            cutoff_time = datetime.utcnow() - timedelta(hours=ttl_hours)
+            session.query(ChatHistory).filter(
+                ChatHistory.timestamp < cutoff_time
+            ).delete()
+            
+            session.commit()
+            logger.debug(f"Chat history saved for {chat_id}")
+            return True
+            
+        except Exception as e:
+            logger.error(f"Error saving chat history for {chat_id}: {e}")
+            session.rollback()
+            return False
+        finally:
+            session.close()
+    
+    def add_message_to_history(self, chat_id: str, role: str, content: str, query: Optional[str] = None):
+        if not self.is_connected():
+            logger.warning("SQL Server not connected. Message not saved.")
+            return False
+        
+        session = self.get_session()
+        if not session:
+            return False
+        
+        try:
+            chat_record = ChatHistory(
+                chat_id=chat_id,
+                role=role,
+                content=content,
+                timestamp=datetime.utcnow(),
+                query_executed=query
+            )
+            session.add(chat_record)
+            session.commit()
+            
+            # Keep only the most recent messages
+            messages = session.query(ChatHistory).filter(
+                ChatHistory.chat_id == chat_id
+            ).order_by(ChatHistory.timestamp.desc()).all()
+            
+            if len(messages) > settings.max_context_messages:
+                # Delete older messages
+                messages_to_delete = messages[settings.max_context_messages:]
+                for msg in messages_to_delete:
+                    session.delete(msg)
+                session.commit()
+            
+            logger.debug(f"Message added to history for {chat_id}")
+            return True
+            
+        except Exception as e:
+            logger.error(f"Error adding message to history for {chat_id}: {e}")
+            session.rollback()
+            return False
+        finally:
+            session.close()
+    
+    def clear_chat_history(self, chat_id: str) -> bool:
+        if not self.is_connected():
+            return False
+        
+        session = self.get_session()
+        if not session:
+            return False
+        
+        try:
+            session.query(ChatHistory).filter(
+                ChatHistory.chat_id == chat_id
+            ).delete()
+            session.commit()
+            logger.info(f"Chat history cleared for {chat_id}")
+            return True
+            
+        except Exception as e:
+            logger.error(f"Error clearing chat history for {chat_id}: {e}")
+            session.rollback()
+            return False
+        finally:
+            session.close()
+    
+    def close(self):
+        if self.engine:
+            self.engine.dispose()
+            logger.info("SQL Server connection closed")
+
+# Create singleton instance
+sql_context_storage = SQLContextStorage()
+
+////////////////////////////////////////////////////////////////////////////////
+// FILE: app\models\__init__.py
+////////////////////////////////////////////////////////////////////////////////
+
+
+////////////////////////////////////////////////////////////////////////////////
+// FILE: app\models\schemas.py
+////////////////////////////////////////////////////////////////////////////////
+from typing import Optional, List, Dict, Any
+from pydantic import BaseModel, validator, Field
+from datetime import datetime
+
+class ChatRequest(BaseModel):
+    chat_id: str
+    message: str
+
+    @validator('chat_id')
+    def validate_chat_id(cls, v):
+        if not v or len(v.strip()) == 0:
+            raise ValueError('chat_id cannot be empty')
+        if len(v) > 100:
+            raise ValueError('chat_id cannot exceed 100 characters')
+        return v.strip()
+
+    @validator('message')
+    def validate_message(cls, v):
+        if not v or len(v.strip()) == 0:
+            raise ValueError('message cannot be empty')
+        if len(v) > 5000:
+            raise ValueError('message cannot exceed 5000 characters')
+        return v.strip()
+
+class ChatResponse(BaseModel):
+    response: str
+    query_executed: Optional[str] = None
+    success: bool = True
+    error: Optional[str] = None
+    timestamp: datetime = Field(default_factory=datetime.now)
+    
+    model_config = {"json_encoders": {datetime: lambda v: v.isoformat()}}
+
+class ChatMessage(BaseModel):
+    role: str
+    content: str
+    timestamp: str
+    query_executed: Optional[str] = None
+
+class ChatHistory(BaseModel):
+    chat_id: str
+    messages: List[ChatMessage]
+    total_messages: int
+
+class HealthResponse(BaseModel):
+    status: str
+    database_connected: bool
+    redis_connected: bool
+    timestamp: datetime = Field(default_factory=datetime.now)
+    
+    model_config = {"json_encoders": {datetime: lambda v: v.isoformat()}}
+
+class ErrorResponse(BaseModel):
+    error: str
+    detail: Optional[str] = None
+    timestamp: datetime = Field(default_factory=datetime.now)
+    
+    model_config = {"json_encoders": {datetime: lambda v: v.isoformat()}}
+
+////////////////////////////////////////////////////////////////////////////////
+// FILE: app\services\__init__.py
+////////////////////////////////////////////////////////////////////////////////
+
+
+////////////////////////////////////////////////////////////////////////////////
+// FILE: app\services\chat_service.py
+////////////////////////////////////////////////////////////////////////////////
+import logging
+from typing import Dict, Any
+from app.services.context_manager import context_manager
+from app.services.sql_agent import sql_agent
+from app.chains.qa_chain import qa_chain
+from app.utils.validators import InputValidator
+from app.models.schemas import ChatRequest, ChatResponse
+
+logger = logging.getLogger(__name__)
+
+class ChatService:
+    def __init__(self):
+        self.context_manager = context_manager
+        self.sql_agent = sql_agent
+        self.qa_chain = qa_chain
+
+    async def process_message(self, chat_request: ChatRequest) -> ChatResponse:
+        try:
+            chat_id = chat_request.chat_id
+            message = chat_request.message
+            
+            is_valid, validation_message = InputValidator.validate_message(message)
+            if not is_valid:
+                return ChatResponse(
+                    response=f"Invalid input: {validation_message}",
+                    success=False,
+                    error=validation_message
+                )
+            
+            sanitized_message = InputValidator.sanitize_input(message)
+            
+            context = self.context_manager.format_context_for_llm(chat_id)
+            
+            route = self.qa_chain.route_question(sanitized_message, context)
+            
+            if route == "DATABASE":
+                result = await self._handle_database_query(sanitized_message, context)
+                query_executed = result.get("query_executed")
+            else:
+                result = await self._handle_direct_query(sanitized_message, context)
+                query_executed = None
+            
+            self.context_manager.add_message(chat_id, "user", sanitized_message)
+            self.context_manager.add_message(
+                chat_id, 
+                "assistant", 
+                result["response"], 
+                query_executed
+            )
+            
+            return ChatResponse(
+                response=result["response"],
+                query_executed=query_executed,
+                success=result["success"],
+                error=result.get("error")
+            )
+            
+        except Exception as e:
+            logger.error(f"Error in chat service: {e}")
+            return ChatResponse(
+                response="I'm sorry, I encountered an unexpected error. Please try again.",
+                success=False,
+                error=str(e)
+            )
+
+    async def _handle_database_query(self, message: str, context: str) -> Dict[str, Any]:
+        try:
+            if not self.sql_agent.test_connection():
+                return {
+                    "response": "I'm unable to connect to the database right now. Please try again later.",
+                    "success": False,
+                    "error": "Database connection failed"
+                }
+            
+            result = self.sql_agent.process_query(message, context)
+            
+            if not result["success"]:
+                fallback_response = await self._handle_direct_query(message, context)
+                fallback_response["response"] = (
+                    f"I couldn't query the database for that information. "
+                    f"Here's what I can tell you: {fallback_response['response']}"
+                )
+                return fallback_response
+            
+            return result
+            
+        except Exception as e:
+            logger.error(f"Error handling database query: {e}")
+            return {
+                "response": "I encountered an error while querying the database.",
+                "success": False,
+                "error": str(e)
+            }
+
+    async def _handle_direct_query(self, message: str, context: str) -> Dict[str, Any]:
+        try:
+            result = self.qa_chain.answer_question(message, context)
+            return result
+            
+        except Exception as e:
+            logger.error(f"Error handling direct query: {e}")
+            return {
+                "response": "I'm sorry, I couldn't process your question right now.",
+                "success": False,
+                "error": str(e)
+            }
+
+    def get_chat_history(self, chat_id: str) -> Dict[str, Any]:
+        try:
+            is_valid, validation_message = InputValidator.validate_chat_id(chat_id)
+            if not is_valid:
+                return {
+                    "error": f"Invalid chat ID: {validation_message}",
+                    "success": False
+                }
+            
+            messages = self.context_manager.get_context(chat_id)
+            
+            return {
+                "chat_id": chat_id,
+                "messages": [msg.model_dump() for msg in messages],
+                "total_messages": len(messages),
+                "success": True
+            }
+            
+        except Exception as e:
+            logger.error(f"Error getting chat history: {e}")
+            return {
+                "error": str(e),
+                "success": False
+            }
+
+    def clear_chat_history(self, chat_id: str) -> Dict[str, Any]:
+        try:
+            is_valid, validation_message = InputValidator.validate_chat_id(chat_id)
+            if not is_valid:
+                return {
+                    "error": f"Invalid chat ID: {validation_message}",
+                    "success": False
+                }
+            
+            success = self.context_manager.clear_context(chat_id)
+            
+            if success:
+                return {
+                    "message": f"Chat history cleared for {chat_id}",
+                    "success": True
+                }
+            else:
+                return {
+                    "error": "Failed to clear chat history",
+                    "success": False
+                }
+                
+        except Exception as e:
+            logger.error(f"Error clearing chat history: {e}")
+            return {
+                "error": str(e),
+                "success": False
+            }
+
+    def health_check(self) -> Dict[str, Any]:
+        try:
+            database_connected = self.sql_agent.test_connection()
+            redis_connected = self.context_manager.redis_client.is_connected()
+            
+            return {
+                "status": "healthy" if database_connected and redis_connected else "degraded",
+                "database_connected": database_connected,
+                "redis_connected": redis_connected,
+                "success": True
+            }
+            
+        except Exception as e:
+            logger.error(f"Error in health check: {e}")
+            return {
+                "status": "unhealthy",
+                "database_connected": False,
+                "redis_connected": False,
+                "error": str(e),
+                "success": False
+            }
+
+chat_service = ChatService()
+
+////////////////////////////////////////////////////////////////////////////////
+// FILE: app\services\context_manager.py
+////////////////////////////////////////////////////////////////////////////////
+import logging
+from typing import List, Dict, Any, Optional
+# from app.core.redis_client import redis_client  # Keep for reference
+from app.core.sql_context_storage import sql_context_storage
+from app.models.schemas import ChatMessage
+
+logger = logging.getLogger(__name__)
+
+class ContextManager:
+    def __init__(self):
+        # self.redis_client = redis_client  # Keep for reference
+        self.storage = sql_context_storage
+
+    def get_context(self, chat_id: str) -> List[ChatMessage]:
+        try:
+            history = self.storage.get_chat_history(chat_id)
+            return [ChatMessage(**msg) for msg in history]
+        except Exception as e:
+            logger.error(f"Error getting context for {chat_id}: {e}")
+            return []
+
+    def add_message(self, chat_id: str, role: str, content: str, query: Optional[str] = None):
+        try:
+            self.storage.add_message_to_history(chat_id, role, content, query)
+            logger.debug(f"Message added to context for {chat_id}")
+        except Exception as e:
+            logger.error(f"Error adding message to context for {chat_id}: {e}")
+
+    def format_context_for_llm(self, chat_id: str, include_system_prompt: bool = True) -> str:
+        try:
+            messages = self.get_context(chat_id)
+            
+            if not messages:
+                return ""
+
+            context_parts = []
+            
+            if include_system_prompt:
+                context_parts.append(
+                    "Previous conversation context (consider this when responding):"
+                )
+
+            for msg in messages[-10:]:
+                if msg.role == "user":
+                    context_parts.append(f"User: {msg.content}")
+                elif msg.role == "assistant":
+                    context_parts.append(f"Assistant: {msg.content}")
+                    if msg.query_executed:
+                        context_parts.append(f"(Query executed: {msg.query_executed})")
+
+            return "\n".join(context_parts)
+
+        except Exception as e:
+            logger.error(f"Error formatting context for {chat_id}: {e}")
+            return ""
+
+    def clear_context(self, chat_id: str) -> bool:
+        try:
+            return self.storage.clear_chat_history(chat_id)
+        except Exception as e:
+            logger.error(f"Error clearing context for {chat_id}: {e}")
+            return False
+
+    def get_last_user_message(self, chat_id: str) -> Optional[str]:
+        try:
+            messages = self.get_context(chat_id)
+            for msg in reversed(messages):
+                if msg.role == "user":
+                    return msg.content
+            return None
+        except Exception as e:
+            logger.error(f"Error getting last user message for {chat_id}: {e}")
+            return None
+
+    def should_use_database(self, message: str, context: str = "") -> bool:
+        database_keywords = [
+            "table", "database", "query", "select", "count", "sum", "average",
+            "customers", "orders", "products", "sales", "records", "data",
+            "show", "list", "find", "search", "how many", "what are", "which",
+            "total", "recent", "last", "first", "latest", "oldest"
+        ]
+        
+        combined_text = f"{message} {context}".lower()
+        
+        return any(keyword in combined_text for keyword in database_keywords)
+
+context_manager = ContextManager()
+
+////////////////////////////////////////////////////////////////////////////////
+// FILE: app\services\sql_agent.py
+////////////////////////////////////////////////////////////////////////////////
+import logging
+from typing import Dict, Any, Optional
+from app.chains.sql_chain import sql_chain
+from app.utils.validators import SQLValidator
+
+logger = logging.getLogger(__name__)
+
+class SQLAgent:
+    def __init__(self):
+        self.sql_chain = sql_chain
+
+    def process_query(self, question: str, context: str = "") -> Dict[str, Any]:
+        try:
+            logger.info(f"Processing SQL query: {question[:100]}...")
+            
+            result = self.sql_chain.execute_query(question, context)
+            
+            if result["success"]:
+                logger.info("SQL query executed successfully")
+                response = self._format_response(
+                    result["response"], 
+                    result.get("query_executed")
+                )
+                result["response"] = response
+            else:
+                logger.warning(f"SQL query failed: {result.get('error', 'Unknown error')}")
+            
+            return result
+            
+        except Exception as e:
+            logger.error(f"Error in SQL agent: {e}")
+            return {
+                "response": "I encountered an error while querying the database. Please try rephrasing your question.",
+                "success": False,
+                "error": str(e)
+            }
+
+    def _format_response(self, raw_response: str, executed_query: Optional[str] = None) -> str:
+        try:
+            if "no rows" in raw_response.lower() or "empty" in raw_response.lower():
+                return "I couldn't find any data matching your request. The query returned no results."
+            
+            if "error" in raw_response.lower():
+                return "I encountered an issue while querying the database. Please try rephrasing your question."
+            
+            formatted_response = raw_response
+            
+            if executed_query and len(formatted_response) > 500:
+                formatted_response = formatted_response[:500] + "..."
+            
+            return formatted_response
+            
+        except Exception as e:
+            logger.error(f"Error formatting response: {e}")
+            return raw_response
+
+    def validate_and_sanitize_query(self, query: str) -> tuple[bool, str, str]:
+        try:
+            sanitized_query = SQLValidator.sanitize_query(query)
+            is_safe, message = SQLValidator.is_safe_query(sanitized_query)
+            return is_safe, message, sanitized_query
+            
+        except Exception as e:
+            logger.error(f"Error validating query: {e}")
+            return False, f"Validation error: {str(e)}", query
+
+    def test_connection(self) -> bool:
+        return self.sql_chain.test_connection()
+
+sql_agent = SQLAgent()
+
+////////////////////////////////////////////////////////////////////////////////
+// FILE: app\utils\__init__.py
+////////////////////////////////////////////////////////////////////////////////
+
+
+////////////////////////////////////////////////////////////////////////////////
+// FILE: app\utils\prompts.py
+////////////////////////////////////////////////////////////////////////////////
+SQL_AGENT_PREFIX = """
+You are a SQL Server expert assistant. Your job is to help users query their database safely and effectively.
+
+IMPORTANT RULES:
+1. NEVER execute DELETE, UPDATE, DROP, INSERT, ALTER, or any destructive operations
+2. Only execute SELECT queries and safe read-only operations
+3. Always use proper SQL Server syntax
+4. Be helpful and explain your results in natural language
+5. If you can't find the requested data, suggest what tables might contain it
+
+Available tables and their structure:
+{table_info}
+
+Context from previous conversation:
+{context}
+
+When writing SQL queries:
+- Use proper SQL Server syntax (TOP instead of LIMIT, etc.)
+- Always include appropriate WHERE clauses when filtering
+- Use meaningful column aliases
+- Format dates properly for SQL Server
+- Be case-insensitive in comparisons when appropriate
+
+If the user asks something that doesn't require database access, provide a helpful general response.
+"""
+
+RESPONSE_TEMPLATE = """
+Based on the database query results, here's what I found:
+
+{query_result}
+
+Query executed: {sql_query}
+
+{additional_context}
+"""
+
+ROUTER_TEMPLATE = """
+You are a routing assistant. Determine if the user's question requires database access or can be answered directly.
+
+User question: {question}
+Previous context: {context}
+
+Return "DATABASE" if the question needs data from the database (queries about tables, records, counts, etc.)
+Return "DIRECT" if you can answer without database access (general questions, explanations, etc.)
+
+Response:"""
+
+QA_CHAIN_TEMPLATE = """
+You are a helpful assistant. Answer the user's question based on the context provided.
+
+Context: {context}
+Question: {question}
+
+If you don't have enough information to answer the question, say so clearly.
+Answer:"""
+
+////////////////////////////////////////////////////////////////////////////////
+// FILE: app\utils\validators.py
+////////////////////////////////////////////////////////////////////////////////
+import re
+import logging
+from typing import List
+
+logger = logging.getLogger(__name__)
+
+class SQLValidator:
+    FORBIDDEN_KEYWORDS = [
+        'DELETE', 'UPDATE', 'INSERT', 'DROP', 'ALTER', 'TRUNCATE',
+        'CREATE', 'REPLACE', 'MERGE', 'BULK', 'EXEC', 'EXECUTE',
+        'SP_', 'XP_', 'OPENROWSET', 'OPENQUERY', 'OPENDATASOURCE'
+    ]
+    
+    FORBIDDEN_PATTERNS = [
+        r';\s*DELETE',
+        r';\s*UPDATE', 
+        r';\s*DROP',
+        r';\s*INSERT',
+        r'--',
+        r'/\*',
+        r'\*/',
+        r'xp_cmdshell',
+        r'sp_executesql'
+    ]
+
+    @classmethod
+    def is_safe_query(cls, query: str) -> tuple[bool, str]:
+        if not query or not query.strip():
+            return False, "Empty query"
+        
+        query_upper = query.upper().strip()
+        
+        for keyword in cls.FORBIDDEN_KEYWORDS:
+            if keyword in query_upper:
+                return False, f"Forbidden keyword detected: {keyword}"
+        
+        for pattern in cls.FORBIDDEN_PATTERNS:
+            if re.search(pattern, query, re.IGNORECASE):
+                return False, f"Forbidden pattern detected: {pattern}"
+        
+        if not query_upper.startswith('SELECT') and not query_upper.startswith('WITH'):
+            return False, "Only SELECT queries are allowed"
+        
+        semicolon_count = query.count(';')
+        if semicolon_count > 1:
+            return False, "Multiple statements not allowed"
+        
+        return True, "Query is safe"
+
+    @classmethod
+    def sanitize_query(cls, query: str) -> str:
+        query = query.strip()
+        if query.endswith(';'):
+            query = query[:-1]
+        return query
+
+class InputValidator:
+    @classmethod
+    def validate_chat_id(cls, chat_id: str) -> tuple[bool, str]:
+        if not chat_id or not chat_id.strip():
+            return False, "Chat ID cannot be empty"
+        
+        if len(chat_id) > 100:
+            return False, "Chat ID too long (max 100 characters)"
+        
+        if not re.match(r'^[a-zA-Z0-9_-]+$', chat_id):
+            return False, "Chat ID contains invalid characters"
+        
+        return True, "Valid chat ID"
+
+    @classmethod
+    def validate_message(cls, message: str) -> tuple[bool, str]:
+        if not message or not message.strip():
+            return False, "Message cannot be empty"
+        
+        if len(message) > 5000:
+            return False, "Message too long (max 5000 characters)"
+        
+        suspicious_patterns = [
+            r'<script',
+            r'javascript:',
+            r'eval\(',
+            r'document\.',
+            r'window\.'
+        ]
+        
+        for pattern in suspicious_patterns:
+            if re.search(pattern, message, re.IGNORECASE):
+                return False, f"Suspicious content detected: {pattern}"
+        
+        return True, "Valid message"
+
+    @classmethod
+    def sanitize_input(cls, text: str) -> str:
+        text = text.strip()
+        
+        text = re.sub(r'[<>]', '', text)
+        
+        return text[:5000]
+
+================================================================================
+EXPORT COMPLETED - 29 files exported
+Generated on: 2025-08-23 16:11:20
+================================================================================
